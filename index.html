@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartPaddy</title>
+<meta name="claude:search" content="SmartPaddy, aplikasi hasil panen pertanian. Mencatat panen dan penjualan, menghitung stok, produktivitas, dan profit, serta menunjukkan harga jual naik atau turun.">
+<style>
+:root{color-scheme:light;--bg:#f1f4e8;--card:#fff;--ink:#1f2d14;--line:#cbd5b5;--acc:#3f6b1f;--on:#fff;--up:#1b7a34;--down:#b3261e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#151b10;--card:#202819;--ink:#eaf0dd;--line:#455233;--acc:#a8d475;--on:#17230c;--up:#79d98e;--down:#ff9b92}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#151b10;--card:#202819;--ink:#eaf0dd;--line:#455233;--acc:#a8d475;--on:#17230c;--up:#79d98e;--down:#ff9b92}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,sans-serif}
+main{max-width:880px;margin:auto;padding:16px}section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:12px;overflow-x:auto}
+h2{font-size:1.1rem;margin-top:0}input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;max-width:100%}
+button{cursor:pointer;background:var(--acc);color:var(--on);font-weight:600}.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+label{display:grid;gap:3px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px;border-bottom:1px solid var(--line)}
+.up{color:var(--up)}.down{color:var(--down)}.big{font-size:2.2rem;font-weight:700}
+body{background:#1f3a14 url(bg-sawah.jpg) center/cover fixed;min-height:100vh}
+h1{color:#fff;text-shadow:0 2px 6px #000}
+body.login{background:#8f1414 url(bg-login.jpg) 62% top/cover}
+.login main{min-height:100vh;display:flex;flex-direction:column;justify-content:space-between}
+.login h1{background:#b3141c;padding:8px 14px;border-radius:8px;align-self:flex-start}
+.login section{border-top:6px solid #c8161d}.login #app button{background:#c8161d;color:#fff}
+</style></head><body><main>
+<h1>SmartPaddy</h1><div id="app"></div></main>
+<script>
+const KEY='panen-v1';
+let db={panen:[{petani:'Pak Budi',tanaman:'Padi',tgl:'2026-09-10',luas:0.5,kg:3000,modal:12000000},{petani:'Bu Sari',tanaman:'Jagung',tgl:'2026-10-02',luas:0.4,kg:2000,modal:6000000}],
+jual:[{id:0,tgl:'2026-09-15',kg:1000,harga:6000},{id:0,tgl:'2026-11-20',kg:1000,harga:6500},{id:1,tgl:'2026-10-10',kg:500,harga:5000},{id:1,tgl:'2026-12-05',kg:500,harga:4500}]};
+try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(x){}
+db.users=db.users||[{u:'admin',p:'admin123',r:'admin'},{u:'petani',p:'petani123',r:'petani'}];
+db.tempat=db.tempat||[{nama:'Pasar Induk',alamat:'Contoh alamat pasar'},{nama:'Koperasi Tani',alamat:'Contoh alamat koperasi'}];
+let me=null,page='dashboard';
+const go=p=>{page=p;render()};
+function login(){me=db.users.find(x=>x.u==$('lu').value&&x.p==$('lp').value)||null;page='dashboard';render(me?'':'Username atau password salah.')}
+function tambahUser(){const u=$('nu').value.trim(),p=$('np').value;if(!u||!p||db.users.some(x=>x.u==u))return alertMsg('Username kosong atau sudah dipakai.');db.users.push({u,p,r:$('nr').value});save();render()}
+function tambahTempat(){const nama=$('dn').value.trim(),alamat=$('da').value.trim();if(!nama||!alamat||db.tempat.some(x=>x.nama==nama))return alertMsg('Isi nama dan alamat. Nama tidak boleh sama.');db.tempat.push({nama,alamat});save();render()}
+function hapus(k,i){db[k].splice(i,1);save();render()}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(x){}};
+const $=id=>document.getElementById(id),rp=n=>(n<0?'-':'')+'Rp'+Math.abs(Math.round(n)).toLocaleString('id-ID');
+const e=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const sisa=i=>db.panen[i].kg-db.jual.filter(j=>j.id==i).reduce((a,j)=>a+j.kg,0);
+const untung=j=>j.kg*(j.harga-db.panen[j.id].modal/db.panen[j.id].kg);
+const tbl=(h,r)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.join('')}</table>`;
+const inp=(id,l,t='text')=>`<label>${l}<input id="${id}" type="${t}" ${t=='number'?'min="0" step="any"':''}></label>`;
+function render(msg=''){
+ const total=db.jual.reduce((a,j)=>a+untung(j),0);
+ const tren=[...new Set(db.panen.map(p=>p.tanaman))].map(t=>{
+  const h=db.jual.filter(j=>db.panen[j.id].tanaman==t).sort((a,b)=>a.tgl.localeCompare(b.tgl));
+  if(!h.length)return `<tr><td>${e(t)}</td><td>-</td><td>-</td><td>Belum terjual</td></tr>`;
+  const a=h[h.length-1].harga,b=h.length>1?h[h.length-2].harga:null;
+  const s=b===null?'Belum ada pembanding':a>b?`<b class="up">▲ Naik ${((a-b)/b*100).toFixed(1)}%</b>`:a<b?`<b class="down">▼ Turun ${((b-a)/b*100).toFixed(1)}%</b>`:'Tetap';
+  return `<tr><td>${e(t)}</td><td>${b===null?'-':rp(b)}</td><td>${rp(a)}</td><td>${s}</td></tr>`});
+ $('app').innerHTML=`<p role="status" class="down">${msg}</p>
+ <section data-p="dashboard">Panen ${db.panen.reduce((a,p)=>a+p.kg,0)} kg, stok ${db.panen.reduce((a,p,i)=>a+sisa(i),0)} kg, penjualan ${rp(db.jual.reduce((a,j)=>a+j.kg*j.harga,0))}</section>
+ <section data-p="dashboard">${total<0?'Total rugi':'Total profit'} dari hasil yang sudah terjual<div class="big ${total<0?'down':'up'}">${rp(total)}</div></section>
+ <section data-p="dashboard"><h2>Harga jual per kg</h2>${tbl(['Tanaman','Sebelumnya','Terbaru','Perubahan'],tren)}</section>
+ <section data-p="panen"><h2>Catat panen</h2><div class="row">${inp('pt','Petani')}${inp('tn','Tanaman')}${inp('tg','Tanggal','date')}${inp('ls','Luas (ha)','number')}${inp('kg','Hasil (kg)','number')}${inp('md','Modal (Rp)','number')}</div><button onclick="tambahPanen()">Simpan panen</button></section>
+ <section data-p="panen"><h2>Data panen</h2>${tbl(['Petani','Tanaman','Tanggal','Hasil','Stok','Ton/ha'],db.panen.map((p,i)=>`<tr><td>${e(p.petani)}</td><td>${e(p.tanaman)}</td><td>${e(p.tgl)}</td><td>${p.kg} kg</td><td>${sisa(i)} kg</td><td>${(p.kg/1000/p.luas).toFixed(1)}</td></tr>`))}</section>
+ <section data-p="penjualan"><h2>Catat penjualan</h2><div class="row"><label>Panen<select id="pn">${db.panen.map((p,i)=>`<option value="${i}">${e(p.tanaman)}, ${e(p.petani)} (stok ${sisa(i)} kg)</option>`).join('')}</select></label>${inp('jt','Tanggal jual','date')}${inp('jk','Jumlah (kg)','number')}${inp('jh','Harga per kg','number')}<label>Tempat distribusi<select id="jd">${db.tempat.map(t=>`<option>${e(t.nama)}</option>`).join('')}</select></label></div><button onclick="jual()">Simpan penjualan</button></section>
+ <section data-p="penjualan"><h2>Riwayat penjualan</h2>${tbl(['Tempat','Tanggal','Tanaman','Jumlah','Harga','Profit'],db.jual.map(j=>`<tr><td>${e(j.tempat||'-')}</td><td>${e(j.tgl)}</td><td>${e(db.panen[j.id].tanaman)}</td><td>${j.kg} kg</td><td>${rp(j.harga)}</td><td class="${untung(j)<0?'down':'up'}">${rp(untung(j))}</td></tr>`))}</section>
+ <section data-p="distribusi"><h2>Tempat distribusi</h2><div class="row">${inp('dn','Nama tempat')}${inp('da','Alamat')}</div><button onclick="tambahTempat()">Tambah tempat</button>${tbl(['Nama','Alamat','Terkirim',''],db.tempat.map((t,i)=>`<tr><td>${e(t.nama)}</td><td>${e(t.alamat)}</td><td>${db.jual.filter(j=>j.tempat==t.nama).reduce((a,j)=>a+j.kg,0)} kg</td><td><button onclick="hapus('tempat',${i})">Hapus</button></td></tr>`))}</section>
+ <section data-p="pengguna"><h2>Data pengguna</h2><div class="row">${inp('nu','Username')}${inp('np','Password','password')}<label>Peran<select id="nr"><option>petani</option><option>admin</option></select></label></div><button onclick="tambahUser()">Tambah pengguna</button>${tbl(['Username','Peran',''],db.users.map((u,i)=>`<tr><td>${e(u.u)}</td><td>${e(u.r)}</td><td>${me&&u.u==me.u?'':`<button onclick="hapus('users',${i})">Hapus</button>`}</td></tr>`))}</section>`;
+ document.body.className=me?'':'login';
+ if(!me){$('app').innerHTML=`<section><h2>Masuk</h2><div class="row">${inp('lu','Username')}${inp('lp','Password','password')}</div><button onclick="login()">Masuk</button><p>Akun contoh: admin / admin123 atau petani / petani123</p><p role="status" class="down">${msg}</p></section>`;return}
+ const menu=me.r=='admin'?['dashboard','panen','penjualan','distribusi','pengguna']:['dashboard','panen','penjualan'];
+ document.querySelectorAll('[data-p]').forEach(s=>{if(s.dataset.p!=page)s.remove()});
+ $('app').insertAdjacentHTML('afterbegin',`<div class="row">${menu.map(m=>`<button onclick="go('${m}')" aria-current="${m==page}" style="${m==page?'text-decoration:underline':'opacity:.7'}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}<button onclick="me=null;render()">Keluar</button></div>`);
+}
+function tambahPanen(){
+ const p={petani:$('pt').value.trim(),tanaman:$('tn').value.trim(),tgl:$('tg').value,luas:+$('ls').value,kg:+$('kg').value,modal:+$('md').value};
+ if(!p.petani||!p.tanaman||!p.tgl||!(p.luas>0)||!(p.kg>0)||$('md').value===''||p.modal<0)return alertMsg('Lengkapi data panen dengan angka yang benar.');
+ const lama=db.panen.find(x=>x.tanaman.toLowerCase()==p.tanaman.toLowerCase());if(lama)p.tanaman=lama.tanaman;
+ db.panen.push(p);save();render()}
+function jual(){
+ const j={id:+$('pn').value,tgl:$('jt').value,kg:+$('jk').value,harga:+$('jh').value,tempat:$('jd').value};
+ if(!j.tempat)return alertMsg('Tambahkan tempat distribusi dulu.');
+ if(!j.tgl||!(j.kg>0)||!(j.harga>0))return alertMsg('Lengkapi data penjualan.');
+ if(j.tgl<db.panen[j.id].tgl)return alertMsg('Tanggal jual tidak boleh sebelum tanggal panen.');
+ if(j.kg>sisa(j.id))return alertMsg('Stok tidak cukup.');
+ db.jual.push(j);save();render()}
+const alertMsg=m=>{const p=document.querySelector('[role=status]');p.textContent=m;p.scrollIntoView()};
+render();
+</script></body></html>
